@@ -102,10 +102,16 @@ class FlashcardsActivity final : public Activity {
   // Mixed-script helpers for backs/examples: Latin runs in the normal UI
   // font, CJK runs in the (possibly handwritten) card font.
   int mixedTextWidth(const std::string& text, int latinFontId, int cjkFontId);
+  std::string truncateMixed(const std::string& text, int maxWidth, int latinFontId, int cjkFontId);
   void drawMixedText(int x, int y, const std::string& text, int latinFontId, int cjkFontId, bool black,
                      EpdFontFamily::Style style);
   void formatInterval(uint32_t minutes, char* buf, size_t bufSize);
   const char* gradeName(uint8_t grade);
   TouchActionButtons::Layout horizontalButtons(const Rect& area, uint8_t count);
-  int deckRowAt(int y, int rowHeight) const;
+  void drawRoundButton(const Rect& rect, const char* label, bool selected);
+  uint32_t previewIntervalsFor(int index);
+  // Visible deck minicard rects for the current layout, in deck order from
+  // deckTopIndex (a row index). Recomputed in layout(); render and touch
+  // hit-testing share it so they cannot drift apart.
+  std::vector<Rect> deckCells;
 };

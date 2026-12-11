@@ -126,12 +126,30 @@ void FlashcardsActivity::layout() {
   revealButton = horizontalButtons(actionsArea, 1);
   bottomButtons = horizontalButtons(actionsArea, screen == Screen::Complete ? 2 : 1);
 
-  // Keep the selected deck row visible.
-  const int rowH = metrics.listWithSubtitleRowHeight > 0 ? metrics.listWithSubtitleRowHeight : 56;
-  const int visible = std::max(1, body.height / rowH);
-  if (selectedDeck < deckTopIndex) deckTopIndex = selectedDeck;
-  if (selectedDeck >= deckTopIndex + static_cast<size_t>(visible)) {
-    deckTopIndex = selectedDeck - visible + 1;
+  // Deck minicards (card-stack design): one column in portrait, two in
+  // landscape. deckTopIndex is a row index into this grid.
+  deckCells.clear();
+  {
+    const bool landscape = body.width > body.height;
+    const int cols = landscape ? 2 : 1;
+    const int gapX = 18, gapY = 16;
+    const int cellH = landscape ? 116 : 124;
+    const int cellW = std::max(1, (body.width - gapX * (cols - 1)) / cols);
+    const int visibleRows = std::max(1, body.height / (cellH + gapY));
+    const size_t selRow = cols > 0 ? selectedDeck / static_cast<size_t>(cols) : 0;
+    if (selRow < deckTopIndex) deckTopIndex = selRow;
+    if (selRow >= deckTopIndex + static_cast<size_t>(visibleRows)) {
+      deckTopIndex = selRow - static_cast<size_t>(visibleRows) + 1;
+    }
+    deckCells.reserve(static_cast<size_t>(visibleRows * cols));
+    for (int row = 0; row < visibleRows; ++row) {
+      for (int col = 0; col < cols; ++col) {
+        const size_t idx =
+            (deckTopIndex + static_cast<size_t>(row)) * static_cast<size_t>(cols) + static_cast<size_t>(col);
+        if (idx >= decks.size()) break;
+        deckCells.push_back(Rect{body.x + col * (cellW + gapX), body.y + row * (cellH + gapY), cellW, cellH});
+      }
+    }
   }
   if (decks.empty()) {
     wrapInto(tr(STR_FLASHCARD_NO_DECKS), UI_10_FONT_ID, body.width, emptyLines, 6);
@@ -158,6 +176,23 @@ int FlashcardsActivity::mixedTextWidth(const std::string& text, const int latinF
   }
   flush();
   return width;
+}
+
+std::string FlashcardsActivity::truncateMixed(const std::string& text, const int maxWidth, const int latinFontId,
+                                              const int cjkFontId) {
+  if (mixedTextWidth(text, latinFontId, cjkFontId) <= maxWidth) return text;
+  const std::string ellipsis = "…";
+  const int ellipsisW = mixedTextWidth(ellipsis, latinFontId, cjkFontId);
+  std::string out;
+  const unsigned char* p = reinterpret_cast<const unsigned char*>(text.c_str());
+  uint32_t cp = 0;
+  while ((cp = utf8NextCodepoint(&p)) != 0) {
+    std::string ch;
+    appendCodepoint(ch, cp);
+    if (mixedTextWidth(out + ch, latinFontId, cjkFontId) + ellipsisW > maxWidth) break;
+    out += ch;
+  }
+  return out + ellipsis;
 }
 
 void FlashcardsActivity::drawMixedText(const int x, const int y, const std::string& text, const int latinFontId,
@@ -262,7 +297,7 @@ const char* FlashcardsActivity::gradeName(const uint8_t grade) {
 void FlashcardsActivity::loadDecks() {
   decks = FlashcardStore::listDecks(FlashcardStore::nowEpoch());
   if (selectedDeck >= decks.size()) selectedDeck = decks.empty() ? 0 : decks.size() - 1;
-  if (deckTopIndex > selectedDeck) deckTopIndex = selectedDeck;
+  deckTopIndex = 0;  // layout() scrolls the selected deck's row into view
 }
 
 void FlashcardsActivity::layoutCardText() {
@@ -273,12 +308,15 @@ void FlashcardsActivity::layoutCardText() {
   if (!haveCard) return;
   const int fontId = cardFontId_ != 0 ? cardFontId_ : UI_10_FONT_ID;
   if (frontFontId_ == 0) frontFontId_ = fontId;  // sized up at activation time in onEnter()
-  wrapInto(currentCard.front, frontFontId_, body.width, frontLines, 4);
-  wrapInto(currentCard.reading, fontId, body.width, readingLines, 2);
+  // Card surface insets (card border + stack offsets + padding) narrow the
+  // text column; wrap to it so lines never spill over the card edge.
+  const int contentW = std::max(80, body.width - 64);
+  wrapInto(currentCard.front, frontFontId_, contentW, frontLines, 4);
+  wrapInto(currentCard.reading, fontId, contentW, readingLines, 2);
   // English glosses stay in the normal UI font; CJK runs (cloze backs,
   // example sentences) fall back to the card font via cjkFontId.
-  wrapInto(currentCard.back, UI_12_FONT_ID, body.width, backLines, 12, fontId);
-  wrapInto(currentCard.example, UI_12_FONT_ID, body.width, exampleLines, 4, fontId);
+  wrapInto(currentCard.back, UI_12_FONT_ID, contentW, backLines, 12, fontId);
+  wrapInto(currentCard.example, UI_12_FONT_ID, contentW, exampleLines, 4, fontId);
 
   if (sessionPos < session.size()) {
     const auto preview = FlashcardScheduler::previewIntervals(session[sessionPos].state);
@@ -385,11 +423,6 @@ void FlashcardsActivity::exportCurrentDeck(const std::string& deckPath) {
   }
 }
 
-int FlashcardsActivity::deckRowAt(const int y, const int rowHeight) const {
-  if (rowHeight <= 0 || y < body.y) return -1;
-  return static_cast<int>(deckTopIndex) + (y - body.y) / rowHeight;
-}
-
 void FlashcardsActivity::loop() {
   if (width != renderer.getScreenWidth() || height != renderer.getScreenHeight() ||
       orientation != renderer.getOrientation()) {
@@ -444,14 +477,16 @@ void FlashcardsActivity::loop() {
             exportCurrentDeck(decks[selectedDeck].path);
             return;
           }
-          const auto& metrics = UITheme::getInstance().getMetrics();
-          const int rowH = metrics.listWithSubtitleRowHeight > 0 ? metrics.listWithSubtitleRowHeight : 56;
-          const int row = deckRowAt(y, rowH);
-          if (row >= 0 && row < static_cast<int>(decks.size())) {
-            if (static_cast<size_t>(row) == selectedDeck) {
+          const size_t cols = body.width > body.height ? 2 : 1;
+          for (size_t i = 0; i < deckCells.size(); ++i) {
+            const Rect& cell = deckCells[i];
+            if (x < cell.x || x >= cell.x + cell.width || y < cell.y || y >= cell.y + cell.height) continue;
+            const size_t idx = deckTopIndex * cols + i;
+            if (idx >= decks.size()) break;
+            if (idx == selectedDeck) {
               startSession(selectedDeck);
             } else {
-              selectedDeck = static_cast<size_t>(row);
+              selectedDeck = idx;
               layout();
               requestUpdate();
             }
@@ -539,6 +574,25 @@ void FlashcardsActivity::loop() {
   }
 }
 
+void FlashcardsActivity::drawRoundButton(const Rect& rect, const char* label, const bool selected) {
+  if (rect.width <= 0 || rect.height <= 0) return;
+  if (selected) {
+    renderer.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 12, Color::Black);
+  } else {
+    renderer.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 12, Color::White);
+    renderer.drawRoundedRect(rect.x, rect.y, rect.width, rect.height, 2, 12, true);
+  }
+  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+  const int w = renderer.getTextWidth(UI_10_FONT_ID, label, EpdFontFamily::BOLD);
+  renderer.drawText(UI_10_FONT_ID, rect.x + std::max(0, (rect.width - w) / 2),
+                    rect.y + std::max(0, (rect.height - lineH) / 2), label, !selected, EpdFontFamily::BOLD);
+}
+
+uint32_t FlashcardsActivity::previewIntervalsFor(const int index) {
+  if (sessionPos >= session.size()) return 0;
+  return FlashcardScheduler::previewIntervals(session[sessionPos].state)[index];
+}
+
 void FlashcardsActivity::render(RenderLock&&) {
   const auto& theme = UITheme::getInstance();
   const auto& metrics = theme.getMetrics();
@@ -562,27 +616,50 @@ void FlashcardsActivity::render(RenderLock&&) {
       }
       renderer.drawText(SMALL_FONT_ID, body.x, y + metrics.verticalSpacing, FlashcardStore::rootDir().c_str());
     } else {
-      const int visible = std::max(1, body.height / rowH);
-      for (int i = 0; i < visible; ++i) {
-        const size_t idx = deckTopIndex + static_cast<size_t>(i);
+      // Card-stack deck list: offset-outline minicards with a due badge.
+      // Names use the mixed-script pair (UI font for Latin, card font for
+      // CJK) so long handwritten names fit the card instead of truncating.
+      const int nameLineH2 = renderer.getLineHeight(UI_12_FONT_ID) + 6;
+      const size_t cols = body.width > body.height ? 2 : 1;
+      for (size_t i = 0; i < deckCells.size(); ++i) {
+        const size_t idx = deckTopIndex * cols + i;
         if (idx >= decks.size()) break;
-        const int y = body.y + i * rowH;
+        const Rect& cell = deckCells[i];
+        const Rect card{cell.x, cell.y, std::max(1, cell.width - 8), std::max(1, cell.height - 8)};
         const bool selected = idx == selectedDeck;
-        if (selected) renderer.fillRect(body.x, y, body.width, rowH, true);
         const auto& deck = decks[idx];
-        const std::string name = renderer.truncatedText(UI_10_FONT_ID, deck.name.c_str(), std::max(1, body.width - 16),
-                                                        EpdFontFamily::REGULAR);
-        renderer.drawText(UI_10_FONT_ID, body.x + 8, y + 5, name.c_str(), !selected);
+        renderer.drawRoundedRect(card.x + 6, card.y + 6, card.width, card.height, 2, 10, true);
+        if (selected) {
+          renderer.fillRoundedRect(card.x, card.y, card.width, card.height, 10, Color::Black);
+        } else {
+          renderer.fillRoundedRect(card.x, card.y, card.width, card.height, 10, Color::White);
+          renderer.drawRoundedRect(card.x, card.y, card.width, card.height, 2, 10, true);
+        }
+        char badgeBuf[8];
+        std::snprintf(badgeBuf, sizeof(badgeBuf), "%u",
+                      static_cast<unsigned>(deck.dueCount > 0 ? deck.dueCount : deck.newCount));
+        const int badgeD = 36;
+        const Rect badge{card.x + card.width - badgeD + 8, card.y - 6, badgeD, badgeD};
+        renderer.fillRoundedRect(badge.x, badge.y, badge.width, badge.height, badgeD / 2,
+                                 selected ? Color::White : Color::Black);
+        const int bw = renderer.getTextWidth(UI_10_FONT_ID, badgeBuf, EpdFontFamily::BOLD);
+        renderer.drawText(UI_10_FONT_ID, badge.x + (badge.width - bw) / 2,
+                          badge.y + (badge.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2, badgeBuf, selected,
+                          EpdFontFamily::BOLD);
+        const std::string name =
+            truncateMixed(deck.name, std::max(1, card.width - badgeD - 28), UI_12_FONT_ID, cardFont);
+        drawMixedText(card.x + 14, card.y + 12, name, UI_12_FONT_ID, cardFont, !selected, EpdFontFamily::BOLD);
         char subtitle[48];
         std::snprintf(subtitle, sizeof(subtitle), tr(STR_FLASHCARD_DECK_DUE_FORMAT),
                       static_cast<unsigned>(deck.dueCount), static_cast<unsigned>(deck.newCount));
-        renderer.drawText(SMALL_FONT_ID, body.x + 8, y + 5 + nameLineH, subtitle, !selected);
-        (void)subLineH;
+        renderer.drawText(SMALL_FONT_ID, card.x + 14, card.y + 12 + nameLineH2, subtitle, !selected);
       }
+      (void)rowH;
+      (void)nameLineH;
+      (void)subLineH;
     }
-    if (!decks.empty()) {
-      const char* labels[] = {tr(STR_FLASHCARD_EXPORT)};
-      TouchActionButtons::draw(renderer, bottomButtons, labels, -1, -1, UI_10_FONT_ID);
+    if (!decks.empty() && bottomButtons.count > 0) {
+      drawRoundButton(bottomButtons.buttons[0], tr(STR_FLASHCARD_EXPORT), false);
     }
     const auto hints =
         mappedInput.mapLabels(tr(STR_BACK), tr(STR_FLASHCARD_STUDY), tr(STR_PREV_PAGE), tr(STR_NEXT_PAGE));
@@ -592,69 +669,127 @@ void FlashcardsActivity::render(RenderLock&&) {
     const int smallLineH = renderer.getLineHeight(SMALL_FONT_ID);
     std::snprintf(progressBuf, sizeof(progressBuf), tr(STR_FLASHCARD_CARD_OF_FORMAT),
                   static_cast<unsigned>(std::min(sessionPos + 1, sessionTotal0)), static_cast<unsigned>(sessionTotal0));
-    int y = body.y + metrics.verticalSpacing;
-    {
-      const int w = renderer.getTextWidth(SMALL_FONT_ID, progressBuf);
-      renderer.drawText(SMALL_FONT_ID, body.x + (body.width - w) / 2, y, progressBuf);
-    }
-    y += smallLineH + metrics.verticalSpacing * 2;
-
     const int frontFont = frontFontId_ != 0 ? frontFontId_ : cardFont;
     const int frontLineH = std::max(1, renderer.getLineHeight(frontFont));
     const int frontBlockH = static_cast<int>(frontLines.size()) * frontLineH;
-    int cursor = revealed ? y : y + std::max(0, (body.height / 2 - frontBlockH / 2));
-    const int bodyBottom = body.y + body.height;
+
+    // Card-stack geometry: deck tab on the top edge, two offset outlines
+    // behind the card surface, content inset from the card border.
+    const int tabH = 30;
+    const Rect cardRect{body.x + 12, body.y + tabH, std::max(1, body.width - 24), std::max(1, body.height - tabH - 14)};
+    const int innerX = cardRect.x + 18;
+    const int innerW = std::max(1, cardRect.width - 36);
+    const int innerBottom = cardRect.y + cardRect.height - 14;
+
+    // Deck tab + progress, above the card.
+    {
+      const std::string tab = renderer.truncatedText(
+          UI_10_FONT_ID, currentDeckName.c_str(),
+          std::max(1, body.width - renderer.getTextWidth(SMALL_FONT_ID, progressBuf) - 90), EpdFontFamily::BOLD);
+      const int tabW = renderer.getTextWidth(UI_10_FONT_ID, tab.c_str(), EpdFontFamily::BOLD) + 24;
+      renderer.fillRoundedRect(cardRect.x, body.y, tabW, tabH + 6, 8, Color::Black);
+      renderer.drawText(UI_10_FONT_ID, cardRect.x + 12, body.y + (tabH - renderer.getLineHeight(UI_10_FONT_ID)) / 2,
+                        tab.c_str(), false, EpdFontFamily::BOLD);
+      const int pw = renderer.getTextWidth(SMALL_FONT_ID, progressBuf);
+      renderer.drawText(SMALL_FONT_ID, body.x + body.width - pw, body.y + 6, progressBuf);
+    }
+
+    // Stack offsets, then the card surface.
+    renderer.drawRoundedRect(cardRect.x + 12, cardRect.y + 12, cardRect.width, cardRect.height, 2, 12, true);
+    renderer.drawRoundedRect(cardRect.x + 6, cardRect.y + 6, cardRect.width, cardRect.height, 2, 12, true);
+    renderer.fillRoundedRect(cardRect.x, cardRect.y, cardRect.width, cardRect.height, 12, Color::White);
+    renderer.drawRoundedRect(cardRect.x, cardRect.y, cardRect.width, cardRect.height, 3, 12, true);
+
+    // Vertically center the content block inside the card.
+    const int stackGap = body.height < 400 ? metrics.verticalSpacing : metrics.verticalSpacing * 2;
+    int contentH = frontBlockH;
+    if (revealed) {
+      contentH += stackGap + static_cast<int>(readingLines.size()) * lineH + stackGap +
+                  static_cast<int>(backLines.size()) * lineH;
+      if (!exampleLines.empty()) contentH += metrics.verticalSpacing + static_cast<int>(exampleLines.size()) * lineH;
+    }
+    int cursor = cardRect.y + std::max(14, (cardRect.height - contentH) / 2);
     for (const auto& line : frontLines) {
-      if (cursor + frontLineH > bodyBottom) break;
+      if (cursor + frontLineH > innerBottom) break;
       const int w = renderer.getTextWidth(frontFont, line.c_str());
-      renderer.drawText(frontFont, body.x + std::max(0, (body.width - w) / 2), cursor, line.c_str());
+      renderer.drawText(frontFont, innerX + std::max(0, (innerW - w) / 2), cursor, line.c_str());
       cursor += frontLineH;
     }
     if (revealed) {
-      const int stackGap = body.height < 400 ? metrics.verticalSpacing : metrics.verticalSpacing * 2;
-      cursor = y + frontBlockH + stackGap;
+      cursor += stackGap;
       for (const auto& line : readingLines) {
-        if (cursor + lineH > bodyBottom) break;
+        if (cursor + lineH > innerBottom) break;
         const int w = renderer.getTextWidth(cardFont, line.c_str());
-        renderer.drawText(cardFont, body.x + std::max(0, (body.width - w) / 2), cursor, line.c_str());
+        renderer.drawText(cardFont, innerX + std::max(0, (innerW - w) / 2), cursor, line.c_str());
         cursor += lineH;
       }
-      if (cursor + metrics.verticalSpacing < bodyBottom) {
-        renderer.fillRect(body.x, cursor + metrics.verticalSpacing / 2, body.width, 1, true);
+      if (cursor + metrics.verticalSpacing < innerBottom) {
+        const int ruleW = innerW * 3 / 5;
+        renderer.fillRect(innerX + (innerW - ruleW) / 2, cursor + metrics.verticalSpacing / 2, ruleW, 1, true);
         cursor += stackGap;
       }
       for (const auto& line : backLines) {
-        if (cursor + lineH > bodyBottom) break;
-        drawMixedText(body.x, cursor, line, UI_12_FONT_ID, cardFont, true, EpdFontFamily::REGULAR);
+        if (cursor + lineH > innerBottom) break;
+        drawMixedText(innerX, cursor, line, UI_12_FONT_ID, cardFont, true, EpdFontFamily::REGULAR);
         cursor += lineH;
       }
+      cursor += metrics.verticalSpacing;
       for (const auto& line : exampleLines) {
-        if (cursor + lineH > bodyBottom) break;
-        drawMixedText(body.x, cursor, line, UI_12_FONT_ID, cardFont, true, EpdFontFamily::ITALIC);
+        if (cursor + lineH > innerBottom) break;
+        drawMixedText(innerX, cursor, line, UI_12_FONT_ID, cardFont, true, EpdFontFamily::ITALIC);
         cursor += lineH;
       }
-    } else {
-      const char* hint = tr(STR_FLASHCARD_REVEAL);
-      const int w = renderer.getTextWidth(UI_10_FONT_ID, hint);
-      renderer.drawText(UI_10_FONT_ID, body.x + std::max(0, (body.width - w) / 2),
-                        bodyBottom - renderer.getLineHeight(UI_10_FONT_ID) - metrics.verticalSpacing, hint);
     }
+    (void)smallLineH;
 
     if (revealed) {
-      const char* labels[] = {gradeLabels[0], gradeLabels[1], gradeLabels[2], gradeLabels[3]};
-      TouchActionButtons::draw(renderer, gradeButtons, labels, -1, gradeSel - 1, SMALL_FONT_ID);
+      // Stamp-style grade buttons: rounded, selected inverted.
+      static constexpr int kRadius = 12;
+      for (int i = 0; i < gradeButtons.count && i < 4; ++i) {
+        const Rect& r = gradeButtons.buttons[i];
+        const bool sel = gradeSel == i + 1;
+        if (sel) {
+          renderer.fillRoundedRect(r.x, r.y, r.width, r.height, kRadius, Color::Black);
+        } else {
+          renderer.fillRoundedRect(r.x, r.y, r.width, r.height, kRadius, Color::White);
+          renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 2, kRadius, true);
+        }
+        char interval[16];
+        char ivBuf[16];
+        const auto preview = previewIntervalsFor(i);
+        formatInterval(preview, ivBuf, sizeof(ivBuf));
+        std::snprintf(interval, sizeof(interval), "%s", ivBuf);
+        const int gLineH = renderer.getLineHeight(UI_10_FONT_ID);
+        const int ivLineH = renderer.getLineHeight(SMALL_FONT_ID);
+        const int totalH = gLineH + ivLineH + 2;
+        int ty = r.y + std::max(0, (r.height - totalH) / 2);
+        const char* gname = gradeName(static_cast<uint8_t>(i + 1));
+        const int gw = renderer.getTextWidth(UI_10_FONT_ID, gname, EpdFontFamily::BOLD);
+        renderer.drawText(UI_10_FONT_ID, r.x + std::max(0, (r.width - gw) / 2), ty, gname, !sel, EpdFontFamily::BOLD);
+        ty += gLineH + 2;
+        const int iw = renderer.getTextWidth(SMALL_FONT_ID, interval);
+        renderer.drawText(SMALL_FONT_ID, r.x + std::max(0, (r.width - iw) / 2), ty, interval, !sel);
+      }
       const auto hints = mappedInput.mapLabels(tr(STR_BACK), confirmLabelBuf, tr(STR_PREV_PAGE), tr(STR_NEXT_PAGE));
       GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
     } else {
-      const char* labels[] = {tr(STR_FLASHCARD_REVEAL)};
-      TouchActionButtons::draw(renderer, revealButton, labels, 0, -1, UI_10_FONT_ID);
+      if (revealButton.count > 0) drawRoundButton(revealButton.buttons[0], tr(STR_FLASHCARD_REVEAL), true);
       const auto hints = mappedInput.mapLabels(tr(STR_BACK), tr(STR_FLASHCARD_REVEAL), "", "");
       GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
     }
   } else if (screen == Screen::Complete) {
     const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
-    int y = body.y + metrics.verticalSpacing * 3;
-    // Per-grade counts, centered.
+    // Completion stamp, centered high on the card-less stack surface.
+    const char* stampText = "完了";
+    const int stampW = renderer.getTextWidth(cardFont, stampText) + 48;
+    const int stampH = renderer.getLineHeight(cardFont) + 28;
+    const int stampX = body.x + std::max(0, (body.width - stampW) / 2);
+    const int stampY = body.y + metrics.verticalSpacing * 2;
+    renderer.drawRoundedRect(stampX, stampY, stampW, stampH, 3, 10, true);
+    const int sw = renderer.getTextWidth(cardFont, stampText);
+    renderer.drawText(cardFont, stampX + (stampW - sw) / 2, stampY + (stampH - renderer.getLineHeight(cardFont)) / 2,
+                      stampText);
+    int y = stampY + stampH + metrics.verticalSpacing * 2;
     for (uint8_t grade = 1; grade <= 4; ++grade) {
       char line[64];
       std::snprintf(line, sizeof(line), "%s: %u", gradeName(grade), static_cast<unsigned>(graded[grade]));
@@ -662,8 +797,8 @@ void FlashcardsActivity::render(RenderLock&&) {
       renderer.drawText(UI_10_FONT_ID, body.x + std::max(0, (body.width - w) / 2), y, line);
       y += lineH + metrics.verticalSpacing;
     }
-    const char* labels[] = {tr(STR_FLASHCARD_EXPORT), tr(STR_BACK)};
-    TouchActionButtons::draw(renderer, bottomButtons, labels, 1, -1, UI_10_FONT_ID);
+    if (bottomButtons.count > 0) drawRoundButton(bottomButtons.buttons[0], tr(STR_FLASHCARD_EXPORT), false);
+    if (bottomButtons.count > 1) drawRoundButton(bottomButtons.buttons[1], tr(STR_BACK), true);
     const auto hints = mappedInput.mapLabels(tr(STR_BACK), tr(STR_BACK), "", "");
     GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
   } else {  // Message
