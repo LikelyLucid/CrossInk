@@ -39,6 +39,7 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
+#include "flashcards/FlashcardsActivity.h"
 #include "home/AlertActivity.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
@@ -1091,6 +1092,15 @@ void ActivityManager::goToLibrary() {
   replaceActivity(std::move(library));
 }
 
+void ActivityManager::goToFlashcards() {
+  auto flashcards = makeUniqueNoThrow<FlashcardsActivity>(renderer, mappedInput);
+  if (!flashcards) {
+    LOG_ERR("ACT", "Cannot allocate Flashcards activity");
+    return;
+  }
+  replaceActivity(std::move(flashcards));
+}
+
 bool ActivityManager::goToPlugins(const bool networkBootReady) {
 #ifndef SIMULATOR
   if (!networkBootReady) {
@@ -1237,6 +1247,8 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, const HalDisplay::Ref
       initialMenuItem = HomeMenuItem::FILE_TRANSFER;
     } else if (activityName == "Settings") {
       initialMenuItem = HomeMenuItem::SETTINGS_MENU;
+    } else if (activityName == "Flashcards") {
+      initialMenuItem = HomeMenuItem::FLASHCARDS;
     }
   }
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, initialRefreshMode,

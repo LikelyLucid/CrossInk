@@ -163,6 +163,13 @@ class Dictionary {
   static DictDefinitionSlice resolveDefinitionSlice(const DictLocation& location, const DictInfo& info,
                                                     const DictionaryDefinitionSource& source);
 
+  // Read the full definition text for an already-located entry (e.g. the
+  // definition screen saving the current word to flashcards). Goes through
+  // DictionaryDefinitionSource so .dict.dz entries extract correctly;
+  // unlike lookup(), the caller's location is honoured even after a
+  // dictionary switch. Returns false when the entry cannot be read.
+  static bool readDefinitionAt(const DictLocation& location, std::string& out);
+
   // Look up word in .syn (via .syn.oft if present).
   // Returns the headword and definition range at the exact .idx ordinal.
   static DictLocation resolveAltForm(const std::string& word, const char* cachePath = nullptr);

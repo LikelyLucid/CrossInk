@@ -112,6 +112,7 @@ class HomeActivity final : public Activity {
   void onSettingsOpen();
   void onFileTransferOpen();
   void onPluginsOpen();
+  void onFlashcardsOpen();
   void onReadingStatsOpen();
   void onSavedItemsOpen();
 

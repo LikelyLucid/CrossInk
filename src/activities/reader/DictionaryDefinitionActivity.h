@@ -100,6 +100,9 @@ class DictionaryDefinitionActivity final : public Activity {
   bool skipInitialModalBackgroundRedraw_ = false;
   bool hasClippingRequest_ = false;
   DictionaryClippingRequest clippingRequest_{};
+  // Flashcards fork: set after the current headword was saved from this
+  // screen; reset by wrapText() whenever a new definition is shown.
+  bool flashcardSavedForWord_ = false;
   bool hasSharedHighlightSnapshotStorage_ = false;
   // The framebuffer retains the book pixels outside the opaque modal. Normal
   // page turns keep this false and redraw only the modal; screens and overlays
@@ -221,10 +224,15 @@ class DictionaryDefinitionActivity final : public Activity {
   static void collectSpanForAdvances(void* ctx, const StyledSpan& span);
   void extractWordsFromLayout();
   void openDictionarySwitch(const std::string& displayedDictionary = {});
+  // Flashcards fork (docs/flashcards.md): appends the current headword +
+  // definition to the mined-words file consumed by FlashcardStore.
+  bool saveFoundWordToFlashcards();
 #if CROSSINK_APP_CAP_TOUCH
   bool showTouchDictionarySwitch() const;
   bool dictionarySwitchButtonContains(int x, int y) const;
   bool dictionaryCreateClippingButtonContains(int x, int y) const;
+  bool dictionaryFlashcardButtonContains(int x, int y) const;
+  int dictionaryStackedButtonCount() const;
   bool modalContains(int x, int y) const;
 #endif
   int dictionaryTitleHeight() const;

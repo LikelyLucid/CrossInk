@@ -25,6 +25,7 @@
 #include "AssetDownloadSmokeTest.h"
 #include "BookFontSystem.h"
 #include "BookmarkListSmokeTest.h"
+#include "FlashcardsSmokeTest.h"
 #include "ClippingSelectionSmokeTest.h"
 #include "OpdsCatalogSmokeTest.h"
 #include "PluginSmokeTest.h"
@@ -9453,6 +9454,7 @@ class SimulatorSmokeTest {
     if (tickAssetDownloadSmokeTest()) return;
     if (tickOpdsCatalogSmokeTest()) return;
     if (tickBookmarkListSmokeTest()) return;
+    if (tickFlashcardsSmokeTest()) return;
 
     if (std::getenv("CROSSINK_SIMULATOR_SMOKE_SUPPORT_EXPORT")) {
       tickSupportExport();

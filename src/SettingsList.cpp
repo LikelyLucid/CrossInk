@@ -340,6 +340,17 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
   add(SettingInfo::Toggle(StrId::STR_TRACK_READING_STATS, &CrossPointSettings::trackReadingStats, "trackReadingStats",
                           StrId::STR_CAT_SYSTEM));
 
+  // Japanese flashcards (fork feature, docs/flashcards.md). Daily limits use
+  // 0 = unlimited; the toggle is the off-switch that removes Flashcards from Home.
+  add(SettingInfo::Toggle(StrId::STR_FLASHCARDS_SHOW_ON_HOME, &CrossPointSettings::flashcardsShowOnHome,
+                          "flashcardsShowOnHome", StrId::STR_CAT_READER));
+  add(SettingInfo::Value16(StrId::STR_FLASHCARD_DAILY_NEW_LIMIT, &CrossPointSettings::flashcardDailyNewLimit,
+                           {0, 999, 1}, "flashcardDailyNewLimit", StrId::STR_CAT_READER));
+  add(SettingInfo::Value16(StrId::STR_FLASHCARD_DAILY_REVIEW_LIMIT, &CrossPointSettings::flashcardDailyReviewLimit,
+                           {0, 999, 1}, "flashcardDailyReviewLimit", StrId::STR_CAT_READER));
+  add(SettingInfo::String(StrId::STR_FLASHCARDS_DECK_DIR, SETTINGS.flashcardsDeckDir,
+                          sizeof(SETTINGS.flashcardsDeckDir), "flashcardsDeckDir", StrId::STR_CAT_READER));
+
   // Frontlight quick-panel state: persisted + web-exposed, category-less so
   // it stays off the Settings screen (edited from the swipe-down panel).
   add(SettingInfo::Value(StrId::STR_BRIGHTNESS, &CrossPointSettings::frontlightBrightness, {0, 100, 5},

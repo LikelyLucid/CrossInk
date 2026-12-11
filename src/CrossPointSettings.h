@@ -743,6 +743,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t quickResumeSleepScreen = QUICK_RESUME_NEVER;
   // Master switch for automatic reading statistics; Time Left pace remains independent.
   uint8_t trackReadingStats = 1;
+  // Japanese flashcards (fork feature, see docs/flashcards.md). Appended at the
+  // end of the persisted fields so old settings files keep their defaults.
+  // flashcardsShowOnHome is the additive off-switch: 0 removes the feature
+  // from Home entirely and leaves every other flow untouched.
+  uint8_t flashcardsShowOnHome = 1;
+  uint16_t flashcardDailyNewLimit = 0;     // 0 = unlimited
+  uint16_t flashcardDailyReviewLimit = 0;  // 0 = unlimited
+  char flashcardsDeckDir[64] = "/.crosspoint/flashcards";
 
   ~CrossPointSettings() = default;
 

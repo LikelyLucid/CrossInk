@@ -361,6 +361,7 @@ def do_import(apkg_path, out_dir, field_map=None):
 
         meta = [
             ("format", FORMAT_VERSION),
+            ("name", out_dir.name),
             ("source_apkg", Path(apkg_path).name),
             ("imported_epoch", str(now_epoch)),
             ("cards", str(len(card_lines))),

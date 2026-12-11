@@ -44,6 +44,7 @@ Refer to https://freeink.org/llms.txt for guidance.
 
 - No SQLite exists on-device (zero hits in src/lib/platformio.ini); `.apkg` conversion is PC-side only via `scripts/anki_apkg_tools.py`. See `docs/flashcards.md`.
 - Host CTest configure can fail on Windows without EXPAT (unrelated `preview_block_locator` target); a single header-only test can be built directly with g++ + the fetched googletest sources under `build-host/_deps`.
+- The crossink-simulator library is POSIX-only (MD5Builder `#error`s on Windows, `sys/wait.h`, `strlcpy`): build simulators on Linux (WSL Ubuntu works: `libsdl2-dev libssl-dev libwolfssl-dev pkg-config` + venv PlatformIO). GCC 15 quirks on that path, all sandbox-local via `platformio.local.ini` in the build copy: `-Wno-narrowing` (the `-Wno-c++11-narrowing` spelling was dropped), `-D__LINUX__=1` for AnimatedGIF's millis guards, LF-convert `scripts/*_patches/*.patch` (autocrlf breaks `git apply`), and patch the QRCode libdep's `bool` typedef for C23 (`__STDC_VERSION__ < 202311L` guard). Flashcards smoke: `scripts/run_simulator_smoke_test.py --env x4-pro-simulator --flashcards --status-bar-captures <dir> --font-dir <fonts>`. Screenshot fonts are subset TTFs split by family (≤2 MiB/file SD limit).
 
 ## Misc Repo Gotchas
 

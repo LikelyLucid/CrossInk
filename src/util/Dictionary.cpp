@@ -1112,6 +1112,18 @@ std::string Dictionary::lookup(const std::string& word, const DictLookupCallback
   return readDefinition(source.path(), slice.offset, slice.size);
 }
 
+bool Dictionary::readDefinitionAt(const DictLocation& location, std::string& out) {
+  out.clear();
+  if (!location.found) return false;
+  const DictInfo info = readInfo(location.folderPath.c_str());
+  DictionaryDefinitionSource source;
+  if (!source.open(location)) return false;
+  const DictDefinitionSlice slice = resolveDefinitionSlice(location, info, source);
+  if (!slice.found) return false;
+  out = readDefinition(source.path(), slice.offset, slice.size);
+  return !out.empty();
+}
+
 // ---------------------------------------------------------------------------
 // Alternate-form lookup (.syn)
 // ---------------------------------------------------------------------------

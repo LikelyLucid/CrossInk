@@ -492,6 +492,8 @@ def run_smoke(args: argparse.Namespace) -> int:
             env["CROSSINK_SIMULATOR_SMOKE_SUPPORT_EXPORT"] = "1"
         if args.bookmarks:
             env["CROSSINK_SIMULATOR_SMOKE_BOOKMARKS"] = "1"
+        if args.flashcards:
+            env["CROSSINK_SIMULATOR_SMOKE_FLASHCARDS"] = "1"
         if args.clipping_metadata:
             env["CROSSINK_SIMULATOR_SMOKE_CLIPPING_METADATA"] = "1"
         if args.about:
@@ -557,6 +559,10 @@ def run_smoke(args: argparse.Namespace) -> int:
 
     if args.bookmarks and "Simulator smoke test passed: bookmarks" not in proc.stdout:
         print("Simulator did not complete bookmark checks", file=sys.stderr)
+        return 2
+
+    if args.flashcards and "Simulator smoke test passed: flashcards" not in proc.stdout:
+        print("Simulator did not complete flashcards checks", file=sys.stderr)
         return 2
 
     if args.wifi_transmit_power and "Simulator smoke test passed: Wi-Fi transmit power" not in proc.stdout:
@@ -701,6 +707,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--opds-catalog", action="store_true", help="Check OPDS catalog release and download return flows")
     parser.add_argument("--support-export", action="store_true", help="Check support export privacy, scopes, cancellation and failure preservation")
     parser.add_argument("--bookmarks", action="store_true", help="Check long bookmark lists from Home and the reader, scrolling, deletion and jumps; captures via --about-captures")
+    parser.add_argument("--flashcards", action="store_true", help="Check the flashcards deck list/study/complete flow against a seeded deck; captures via --about-captures")
     parser.add_argument("--clipping-metadata", action="store_true", help="Check finished-book metadata migration, blank saved-book recovery and filename fallback; captures via --about-captures")
     parser.add_argument("--about", action="store_true", help="Check About navigation, paging and read-only snapshots across scales/orientations")
     parser.add_argument("--release-notes", action="store_true", help="Check the one-time What's New screen (Download, Update, touch Later vs swipe, landscape hints) and the Settings Release Notes entry; captures via --about-captures")

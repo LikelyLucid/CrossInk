@@ -30,6 +30,8 @@
 #include "fontIds.h"
 #include "util/Dictionary.h"
 #include "util/DictionaryActivityUtils.h"
+#include "util/FlashcardStore.h"
+#include "util/HtmlToPlainText.h"
 #include "util/IpaUtils.h"
 #include "util/LookupHistory.h"
 #include "util/TextPool.h"
@@ -537,7 +539,7 @@ int DictionaryDefinitionActivity::dictionaryFooterHeight() const {
   const int dictionaryNameHeight = renderer.getLineHeight(UI_10_FONT_ID) + metrics.optionPopupTitleGap;
 #if CROSSINK_APP_CAP_TOUCH
   return dictionaryNameHeight +
-         (showTouchDictionarySwitch() ? kDictionarySwitchTouchHeight * (hasClippingRequest_ ? 2 : 1) : 0);
+         (showTouchDictionarySwitch() ? kDictionarySwitchTouchHeight * dictionaryStackedButtonCount() : 0);
 #else
   return dictionaryNameHeight;
 #endif
@@ -545,7 +547,23 @@ int DictionaryDefinitionActivity::dictionaryFooterHeight() const {
 
 #if CROSSINK_APP_CAP_TOUCH
 bool DictionaryDefinitionActivity::dictionarySwitchButtonContains(const int x, const int y) const {
-  const int buttonY = modalY_ + modalHeight_ - kDictionarySwitchTouchHeight * (hasClippingRequest_ ? 2 : 1);
+  // Stack bottom->top: [clipping?] [switch] [flashcards?]. The switch slot
+  // sits directly above the clipping slot (or at the bottom without one);
+  // the flashcards slot added by this fork grows the stack upward.
+  const int buttonY = modalY_ + modalHeight_ - kDictionarySwitchTouchHeight * ((hasClippingRequest_ ? 1 : 0) + 1);
+  return x >= modalX_ && x < modalX_ + modalWidth_ && y >= buttonY && y < buttonY + kDictionarySwitchTouchHeight;
+}
+
+int DictionaryDefinitionActivity::dictionaryStackedButtonCount() const {
+  int count = 1;  // switch dictionary
+  if (hasClippingRequest_) ++count;
+  if (SETTINGS.flashcardsShowOnHome) ++count;
+  return count;
+}
+
+bool DictionaryDefinitionActivity::dictionaryFlashcardButtonContains(const int x, const int y) const {
+  if (!SETTINGS.flashcardsShowOnHome) return false;
+  const int buttonY = modalY_ + modalHeight_ - kDictionarySwitchTouchHeight * ((hasClippingRequest_ ? 1 : 0) + 2);
   return x >= modalX_ && x < modalX_ + modalWidth_ && y >= buttonY && y < buttonY + kDictionarySwitchTouchHeight;
 }
 
@@ -567,6 +585,7 @@ bool DictionaryDefinitionActivity::modalContains(const int x, const int y) const
 // ---------------------------------------------------------------------------
 
 void DictionaryDefinitionActivity::wrapText() {
+  flashcardSavedForWord_ = false;
   isWordSelectMode = false;
   navigator.reset();
   currentPage = 0;  // new definition always starts at page 0
@@ -1100,6 +1119,24 @@ void DictionaryDefinitionActivity::extractWordsFromLayout() {
   navigator.load(std::move(words), std::move(rows), std::move(textPool));
 }
 
+bool DictionaryDefinitionActivity::saveFoundWordToFlashcards() {
+  if (!SETTINGS.flashcardsShowOnHome || !foundLocation.found || foundLocation.headword.empty()) return false;
+  std::string definition;
+  if (!Dictionary::readDefinitionAt(foundLocation, definition)) {
+    LOG_ERR("DICT", "Flashcards save: cannot read definition for %s", foundLocation.headword.c_str());
+    return false;
+  }
+  std::string plain = definitionIsHtml_ ? htmlToPlainText(definition, ' ') : definition;
+  // Card backs stay bounded; keep the head of long definitions (the full
+  // text remains one lookup away in the dictionary itself).
+  constexpr size_t kMaxCardDefinitionBytes = 2000;
+  if (plain.size() > kMaxCardDefinitionBytes) {
+    plain.resize(kMaxCardDefinitionBytes);
+    while (!plain.empty() && (static_cast<unsigned char>(plain.back()) & 0xC0) == 0x80) plain.pop_back();
+  }
+  return FlashcardStore::appendMinedWord(foundLocation.headword, plain, FlashcardStore::nowEpoch());
+}
+
 void DictionaryDefinitionActivity::openDictionarySwitch(const std::string& displayedDictionary) {
   if (hasModalBackground()) {
     // Capture the exact frame currently on the panel before the picker covers
@@ -1406,6 +1443,12 @@ void DictionaryDefinitionActivity::loop() {
     finish();
     return;
   }
+  if (showTouchDictionarySwitch() && SETTINGS.flashcardsShowOnHome && mappedInput.wasScreenTapped(touchX, touchY) &&
+      dictionaryFlashcardButtonContains(touchX, touchY)) {
+    if (saveFoundWordToFlashcards()) flashcardSavedForWord_ = true;
+    requestUpdate();
+    return;
+  }
   if (showTouchDictionarySwitch() && mappedInput.wasScreenTapped(touchX, touchY) &&
       dictionarySwitchButtonContains(touchX, touchY)) {
     openDictionarySwitch(foundLocation.folderPath);
@@ -1415,6 +1458,14 @@ void DictionaryDefinitionActivity::loop() {
 
   if (showLookupButton && mappedInput.wasReleased(MappedInputManager::Button::Left)) {
     openDictionarySwitch(foundLocation.folderPath);
+    return;
+  }
+
+  // Flashcards fork: Right saves the current word (the touch footer button
+  // is the modal equivalent; this covers button-only and standalone use).
+  if (SETTINGS.flashcardsShowOnHome && mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+    if (saveFoundWordToFlashcards()) flashcardSavedForWord_ = true;
+    requestUpdate();
     return;
   }
 
@@ -1699,7 +1750,7 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
     const int footerLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
 #if CROSSINK_APP_CAP_TOUCH
     const int switchButtonHeight =
-        showTouchDictionarySwitch() ? kDictionarySwitchTouchHeight * (hasClippingRequest_ ? 2 : 1) : 0;
+        showTouchDictionarySwitch() ? kDictionarySwitchTouchHeight * dictionaryStackedButtonCount() : 0;
 #else
     constexpr int switchButtonHeight = 0;
 #endif
@@ -1724,7 +1775,7 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
 #if CROSSINK_APP_CAP_TOUCH
   if (!isWordSelectMode && showTouchDictionarySwitch()) {
     const Rect buttonRect{modalX_,
-                          modalY_ + modalHeight_ - kDictionarySwitchTouchHeight * (hasClippingRequest_ ? 2 : 1),
+                          modalY_ + modalHeight_ - kDictionarySwitchTouchHeight * ((hasClippingRequest_ ? 1 : 0) + 1),
                           modalWidth_, kDictionarySwitchTouchHeight};
     renderer.drawLine(buttonRect.x, buttonRect.y, buttonRect.x + buttonRect.width, buttonRect.y, true);
     const char* label = tr(STR_SWITCH_DICTIONARY);
@@ -1742,6 +1793,18 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
           (clippingRect.width - renderer.getTextWidth(UI_10_FONT_ID, clippingLabel, EpdFontFamily::BOLD)) / 2;
       const int clippingLabelY = clippingRect.y + (clippingRect.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
       renderer.drawText(UI_10_FONT_ID, clippingLabelX, clippingLabelY, clippingLabel, true, EpdFontFamily::BOLD);
+    }
+    if (SETTINGS.flashcardsShowOnHome) {
+      const Rect flashcardRect{
+          modalX_, modalY_ + modalHeight_ - kDictionarySwitchTouchHeight * ((hasClippingRequest_ ? 1 : 0) + 2),
+          modalWidth_, kDictionarySwitchTouchHeight};
+      renderer.drawLine(flashcardRect.x, flashcardRect.y, flashcardRect.x + flashcardRect.width, flashcardRect.y, true);
+      const char* flashcardLabel = flashcardSavedForWord_ ? tr(STR_FLASHCARD_SAVED) : tr(STR_FLASHCARD_SAVE_WORD);
+      const int flashcardLabelX =
+          flashcardRect.x +
+          (flashcardRect.width - renderer.getTextWidth(UI_10_FONT_ID, flashcardLabel, EpdFontFamily::BOLD)) / 2;
+      const int flashcardLabelY = flashcardRect.y + (flashcardRect.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+      renderer.drawText(UI_10_FONT_ID, flashcardLabelX, flashcardLabelY, flashcardLabel, true, EpdFontFamily::BOLD);
     }
   }
 #endif
@@ -1780,7 +1843,9 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   // Button hints
   const char* btn2 = inlineFailureFeedback ? tr(STR_DONE) : (showLookupButton ? tr(STR_LOOKUP_SHORT) : "");
   const char* btn3 = showLookupButton ? tr(STR_DICT_SWITCH) : "";
-  const char* btn4 = nullptr;
+  const char* btn4 = (SETTINGS.flashcardsShowOnHome && foundLocation.found)
+                         ? (flashcardSavedForWord_ ? tr(STR_FLASHCARD_SAVED) : tr(STR_FLASHCARD_SAVE_WORD))
+                         : nullptr;
   const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), btn2, btn3, btn4);
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   wordSelectHintsVisible_ = false;

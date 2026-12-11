@@ -1,6 +1,8 @@
 # Japanese Flashcards (fork feature) — design
 
-Status: **design + PC tooling implemented; firmware UI not yet built.**
+Status: **implemented and simulator-verified** (study flow, Anki import/export
+loop against a synthetic `.apkg`, dictionary save-to-deck). Remaining: real-Anki
+validation with her deck (phase 2) and on-device hardware testing.
 This document is the contract for the fork branch `feat/japanese-flashcards`
 in [LikelyLucid/CrossInk](https://github.com/LikelyLucid/CrossInk). It is a
 personal fork feature, not an upstream proposal: upstream `SCOPE.md` lists
@@ -91,7 +93,7 @@ SM-2-lite rules (documented divergence from Anki, deliberately):
   Good→×ease, Easy→×ease×1.3 (ease +150); ease clamped 1300–3200, interval ≤ ~5 years
 - No fuzz: deterministic intervals keep device ↔ `.apkg` round-trips identical
 
-## Firmware implementation plan (phase 1 — next, not yet built)
+## Firmware implementation (phase 1, built)
 
 Verified against the current tree; nothing here touches reading.
 
@@ -134,9 +136,12 @@ Verified against the current tree; nothing here touches reading.
    font path (same machinery as dictionary fonts,
    `SdCardFontSystem::activateDictionaryFont`, `src/SdCardFontSystem.cpp:389-490`)
    with a CJK `.cpfont`, or `.ttf/.otf` on X4 Classic. Deck names with Japanese
-   in the picker rely on the UI Fallback Font (available on X4 Classic). First
-   implementation task is a spike: confirm large Japanese fronts render via
-   the SD-font path in `x4-classic-simulator` and on hardware.
+   in the picker rely on the UI Fallback Font (available on X4 Classic).
+   Because card text uses the dictionary font, choosing a handwritten
+   Japanese font there (e.g. Yomogi) as the Dictionary Font gives cards a
+   notes-like look — fronts, readings, backs and examples alike — at the
+   trade-off that dictionary definitions render in it too. The simulator
+   smoke test demonstrates this with a subset Yomogi TTF.
 6. **Import/export transport.** In: copy the converter's deck folder to SD, or
    upload via the existing File Transfer web upload (`POST /upload`,
    `src/network/CrossPointWebServer.cpp:534-540`) into
@@ -179,9 +184,9 @@ Reading must not change; this phase only *adds* to the dictionary screen:
 |---|---|---|
 | 0 | `scripts/anki_apkg_tools.py` import + merge-back | ✅ Synthetic `.apkg` round-trip test (`test/flashcards_anki_tools/`, stdlib unittest): cloze blanking, media copy, review/learning migration, merge updates cards+revlog, untouched ZIP entries byte-identical |
 | 0 | `src/util/FlashcardScheduler.h` | ✅ `FlashcardSchedulerTest` (7 cases) built host-side with g++ + fetched googletest. Full `ctest` configure currently blocked on this Windows box by missing EXPAT for an unrelated target (`preview_block_locator`) — rerun `ctest -R FlashcardScheduler` where EXPAT exists |
-| 1 | FlashcardsActivity study MVP (above) | `pio run -e x4-classic-simulator`, then `-e x4-classic`; hardware: Home entry under Classic/Lyra/Minimal, grade a card, power-cycle, confirm state persisted; read a book before/after — identical flow, cache untouched |
+| 1 | FlashcardsActivity study MVP (above) | ✅ Built `pio run -e x4-pro-simulator` and `-e x4-classic-simulator`; simulator smoke (`--flashcards`, seeded deck) captures Home/deck-list/study-front/revealed/complete and asserts grading + persistence + export. Default runner flow re-run as regression. Hardware still to verify: Home entry under Classic/Lyra/Minimal, grade a card, power-cycle, confirm state persisted; read a book before/after — identical flow, cache untouched |
 | 2 | Real-Anki validation | Her actual `.apkg` (older-version export): import → study → merge-back → re-import in Anki desktop; confirm scheduling survives. **This is the riskiest assumption; test before daily use** |
-| 3 | Save-to-deck from dictionary screen; Reading deck | In-book lookup flow unchanged when the button is unused; saved word appears as a due card |
+| 3 | Save-to-deck from dictionary screen; Reading deck | ✅ "Save to Flashcards" footer button (touch modal) + Right-button shortcut (standalone/button devices) on `DictionaryDefinitionActivity`; mined words generate/extend the Reading deck incrementally. Simulator-verified (seeded StarDict → definition → save → mined.tsv → Reading deck). Furigana threading (3b) still open |
 | 4 | Standalone dictionary entry; `[image:]` rendering; optional browser-package converter via a `plugin.js` (browser has JSZip/sql.js, uploads via `api.fetchToSd`) | Simulator + hardware |
 
 ## Fork maintenance

@@ -64,9 +64,7 @@ constexpr uint32_t capInterval(const uint64_t minutes) {
   return minutes > kMaxIntervalMinutes ? kMaxIntervalMinutes : static_cast<uint32_t>(minutes);
 }
 
-constexpr uint16_t bumpReps(const uint16_t reps) {
-  return reps == 0xFFFF ? reps : static_cast<uint16_t>(reps + 1);
-}
+constexpr uint16_t bumpReps(const uint16_t reps) { return reps == 0xFFFF ? reps : static_cast<uint16_t>(reps + 1); }
 
 constexpr uint16_t bumpLapses(const uint16_t lapses) {
   return lapses == 0xFFFF ? lapses : static_cast<uint16_t>(lapses + 1);
@@ -192,8 +190,6 @@ inline std::array<uint32_t, 4> previewIntervals(const CardState& card) {
   return out;
 }
 
-constexpr bool isDue(const CardState& card, const uint32_t nowEpochSec) {
-  return card.dueEpochSec <= nowEpochSec;
-}
+constexpr bool isDue(const CardState& card, const uint32_t nowEpochSec) { return card.dueEpochSec <= nowEpochSec; }
 
 }  // namespace FlashcardScheduler

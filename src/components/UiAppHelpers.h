@@ -151,6 +151,8 @@ inline freeink::ui::BitmapRef listIconFor(const UIIcon icon, const int size = 24
         return freeink::ui::bitmapFromIcon(icon_lyra_library_32);
       case UIIcon::Hotspot:
         return freeink::ui::bitmapFromIcon(icon_radio_tower_32);
+      case UIIcon::Flashcards:
+        return freeink::ui::bitmapFromIcon(icon_layers_32);
       default:
         return {};
     }
@@ -176,6 +178,8 @@ inline freeink::ui::BitmapRef listIconFor(const UIIcon icon, const int size = 24
       return freeink::ui::bitmapFromIcon(icon_lyra_library_24);
     case UIIcon::Hotspot:
       return freeink::ui::bitmapFromIcon(icon_radio_tower_24);
+    case UIIcon::Flashcards:
+      return freeink::ui::bitmapFromIcon(icon_layers_24);
     default:
       return {};
   }
