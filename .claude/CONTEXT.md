@@ -40,6 +40,11 @@ Refer to https://freeink.org/llms.txt for guidance.
 - SD-font section builds cost ~38-50KB at cold start; the 4-style advance-table prewarm
   (~30KB incl. 16KB contiguous scratch) dominates and is skipped below 80KB free.
 
+## Flashcards Fork (feat/japanese-flashcards)
+
+- No SQLite exists on-device (zero hits in src/lib/platformio.ini); `.apkg` conversion is PC-side only via `scripts/anki_apkg_tools.py`. See `docs/flashcards.md`.
+- Host CTest configure can fail on Windows without EXPAT (unrelated `preview_block_locator` target); a single header-only test can be built directly with g++ + the fetched googletest sources under `build-host/_deps`.
+
 ## Misc Repo Gotchas
 
 - POSIX TZ signs are inverted from ISO 8601 in `TimeStore::applyTimezone()`: `"UTC-1"` means UTC+1.

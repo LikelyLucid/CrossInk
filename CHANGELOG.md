@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Added
+
+- Japanese flashcards (work in progress, fork branch `feat/japanese-flashcards`): PC-side Anki `.apkg` converter (`scripts/anki_apkg_tools.py`) that imports decks to the reader's flashcards folder and merges on-device review progress back into an updated `.apkg`, plus the host-tested SM-2-lite scheduler. See `docs/flashcards.md`. Reading, dictionary lookup, and all other flows are unchanged; the firmware study screen is not built yet.
+
 ## [v2.0.0] - 2026-11-24
 
 ### Added
