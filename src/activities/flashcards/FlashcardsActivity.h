@@ -97,7 +97,13 @@ class FlashcardsActivity final : public Activity {
   void applyGrade(uint8_t grade);
   void exportCurrentDeck(const std::string& deckPath);
   void showMessage(std::string text, Screen returnTo);
-  void wrapInto(const std::string& text, int fontId, int maxWidth, std::vector<std::string>& lines, size_t maxLines);
+  void wrapInto(const std::string& text, int fontId, int maxWidth, std::vector<std::string>& lines, size_t maxLines,
+                int cjkFontId = 0);
+  // Mixed-script helpers for backs/examples: Latin runs in the normal UI
+  // font, CJK runs in the (possibly handwritten) card font.
+  int mixedTextWidth(const std::string& text, int latinFontId, int cjkFontId);
+  void drawMixedText(int x, int y, const std::string& text, int latinFontId, int cjkFontId, bool black,
+                     EpdFontFamily::Style style);
   void formatInterval(uint32_t minutes, char* buf, size_t bufSize);
   const char* gradeName(uint8_t grade);
   TouchActionButtons::Layout horizontalButtons(const Rect& area, uint8_t count);

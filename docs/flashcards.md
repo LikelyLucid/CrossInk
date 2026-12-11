@@ -139,9 +139,11 @@ Verified against the current tree; nothing here touches reading.
    in the picker rely on the UI Fallback Font (available on X4 Classic).
    Because card text uses the dictionary font, choosing a handwritten
    Japanese font there (e.g. Yomogi) as the Dictionary Font gives cards a
-   notes-like look — fronts, readings, backs and examples alike — at the
-   trade-off that dictionary definitions render in it too. The simulator
-   smoke test demonstrates this with a subset Yomogi TTF.
+   notes-like look — fronts and readings are large handwritten, while
+   English glosses on the back/examples stay in the normal UI font
+   (mixed-script runs) at the trade-off that dictionary definitions render
+   in the handwritten font too. The simulator smoke test demonstrates this
+   with a subset Yomogi TTF.
 6. **Import/export transport.** In: copy the converter's deck folder to SD, or
    upload via the existing File Transfer web upload (`POST /upload`,
    `src/network/CrossPointWebServer.cpp:534-540`) into
