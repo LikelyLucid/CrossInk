@@ -2,7 +2,7 @@
 
 ### Added
 
-- Japanese flashcards (fork branch `feat/japanese-flashcards`): study Japanese decks on-device with reveal-and-grade review (Again/Hard/Good/Easy) driven by an SM-2-lite scheduler, a PC-side Anki `.apkg` converter (`scripts/anki_apkg_tools.py`) that imports decks and merges review progress back into an updated `.apkg`, and a "Save to Flashcards" action on the dictionary definition screen that builds a Reading deck from looked-up words. Card text uses the dictionary SD font, so a handwritten Japanese font there gives cards a notes-like look. Reading, dictionary lookup, and all other flows are unchanged. See `docs/flashcards.md`.
+- Japanese flashcards (fork branch `feat/japanese-flashcards`): study Japanese decks on-device with reveal-and-grade review (Again/Hard/Good/Easy) driven by an SM-2-lite scheduler, a PC-side Anki `.apkg` converter (`scripts/anki_apkg_tools.py`) that imports decks and merges review progress back into an updated `.apkg`, and a "Save to Flashcards" action on the dictionary definition screen that builds a Reading deck from looked-up words. Card text uses the dictionary SD font, so a handwritten Japanese font there gives cards a notes-like look. A standalone Dictionary browser (Home > Dictionary, shown when a dictionary is configured) lets you browse words by gojuon row, kanji, or A-Z with definition snippets, open full definitions, and save words straight to the Reading deck. Reading, dictionary lookup, and all other flows are unchanged. See `docs/flashcards.md`.
 
 ## [v2.0.0] - 2026-11-24
 

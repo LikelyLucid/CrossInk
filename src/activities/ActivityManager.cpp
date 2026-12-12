@@ -39,6 +39,7 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
+#include "dictionary/DictionaryBrowseActivity.h"
 #include "flashcards/FlashcardsActivity.h"
 #include "home/AlertActivity.h"
 #include "home/CrashActivity.h"
@@ -1101,6 +1102,15 @@ void ActivityManager::goToFlashcards() {
   replaceActivity(std::move(flashcards));
 }
 
+void ActivityManager::goToDictionaryBrowse() {
+  auto browse = makeUniqueNoThrow<DictionaryBrowseActivity>(renderer, mappedInput);
+  if (!browse) {
+    LOG_ERR("ACT", "Cannot allocate Dictionary browser activity");
+    return;
+  }
+  replaceActivity(std::move(browse));
+}
+
 bool ActivityManager::goToPlugins(const bool networkBootReady) {
 #ifndef SIMULATOR
   if (!networkBootReady) {
@@ -1249,6 +1259,8 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, const HalDisplay::Ref
       initialMenuItem = HomeMenuItem::SETTINGS_MENU;
     } else if (activityName == "Flashcards") {
       initialMenuItem = HomeMenuItem::FLASHCARDS;
+    } else if (activityName == "DictionaryBrowser") {
+      initialMenuItem = HomeMenuItem::DICTIONARY_BROWSE;
     }
   }
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, initialRefreshMode,

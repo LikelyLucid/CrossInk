@@ -189,7 +189,7 @@ Reading must not change; this phase only *adds* to the dictionary screen:
 | 1 | FlashcardsActivity study MVP (above) | ✅ Built `pio run -e x4-pro-simulator` and `-e x4-classic-simulator`; simulator smoke (`--flashcards`, seeded deck) captures Home/deck-list/study-front/revealed/complete and asserts grading + persistence + export. Default runner flow re-run as regression. Hardware still to verify: Home entry under Classic/Lyra/Minimal, grade a card, power-cycle, confirm state persisted; read a book before/after — identical flow, cache untouched |
 | 2 | Real-Anki validation | Her actual `.apkg` (older-version export): import → study → merge-back → re-import in Anki desktop; confirm scheduling survives. **This is the riskiest assumption; test before daily use** |
 | 3 | Save-to-deck from dictionary screen; Reading deck | ✅ "Save to Flashcards" footer button (touch modal) + Right-button shortcut (standalone/button devices) on `DictionaryDefinitionActivity`; mined words generate/extend the Reading deck incrementally. Simulator-verified (seeded StarDict → definition → save → mined.tsv → Reading deck). Furigana threading (3b) still open |
-| 4 | Standalone dictionary entry; `[image:]` rendering; optional browser-package converter via a `plugin.js` (browser has JSZip/sql.js, uploads via `api.fetchToSd`) | Simulator + hardware |
+| 4 | Standalone dictionary browser (categories → word list → definition/save); `[image:]` rendering; optional browser-package converter via a `plugin.js` (browser has JSZip/sql.js, uploads via `api.fetchToSd`) | ✅ Browser built (`DictionaryBrowseActivity` + `DictionaryIndex` with SD category cache) and simulator-verified; typed search still future work (needs a Japanese IME) |
 
 ## Fork maintenance
 

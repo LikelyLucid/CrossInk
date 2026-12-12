@@ -3,7 +3,6 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <SdCardFontSystem.h>
-#include <Utf8.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -12,32 +11,11 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/MixedText.h"
 
 namespace {
 constexpr const char* kTag = "FCARD";
 
-bool isCjkCodepoint(const uint32_t cp) {
-  return (cp >= 0x3000 && cp <= 0x30FF) || (cp >= 0x31F0 && cp <= 0x31FF) || (cp >= 0x3400 && cp <= 0x9FFF) ||
-         (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFF66 && cp <= 0xFF9D) || (cp >= 0x20000 && cp <= 0x2FA1F);
-}
-
-void appendCodepoint(std::string& out, const uint32_t cp) {
-  if (cp < 0x80) {
-    out += static_cast<char>(cp);
-  } else if (cp < 0x800) {
-    out += static_cast<char>(0xC0 | (cp >> 6));
-    out += static_cast<char>(0x80 | (cp & 0x3F));
-  } else if (cp < 0x10000) {
-    out += static_cast<char>(0xE0 | (cp >> 12));
-    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-    out += static_cast<char>(0x80 | (cp & 0x3F));
-  } else {
-    out += static_cast<char>(0xF0 | (cp >> 18));
-    out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
-    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-    out += static_cast<char>(0x80 | (cp & 0x3F));
-  }
-}
 }  // namespace
 
 FlashcardsActivity::FlashcardsActivity(GfxRenderer& renderer, MappedInputManager& input)
@@ -156,68 +134,6 @@ void FlashcardsActivity::layout() {
   }
 }
 
-int FlashcardsActivity::mixedTextWidth(const std::string& text, const int latinFontId, const int cjkFontId) {
-  int width = 0;
-  std::string run;
-  bool runIsCjk = false;
-  const auto flush = [&]() {
-    if (!run.empty()) {
-      width += renderer.getTextWidth(runIsCjk ? cjkFontId : latinFontId, run.c_str());
-      run.clear();
-    }
-  };
-  const unsigned char* p = reinterpret_cast<const unsigned char*>(text.c_str());
-  uint32_t cp = 0;
-  while ((cp = utf8NextCodepoint(&p)) != 0) {
-    const bool cjk = cjkFontId != 0 && isCjkCodepoint(cp);
-    if (!run.empty() && cjk != runIsCjk) flush();
-    runIsCjk = cjk;
-    appendCodepoint(run, cp);
-  }
-  flush();
-  return width;
-}
-
-std::string FlashcardsActivity::truncateMixed(const std::string& text, const int maxWidth, const int latinFontId,
-                                              const int cjkFontId) {
-  if (mixedTextWidth(text, latinFontId, cjkFontId) <= maxWidth) return text;
-  const std::string ellipsis = "…";
-  const int ellipsisW = mixedTextWidth(ellipsis, latinFontId, cjkFontId);
-  std::string out;
-  const unsigned char* p = reinterpret_cast<const unsigned char*>(text.c_str());
-  uint32_t cp = 0;
-  while ((cp = utf8NextCodepoint(&p)) != 0) {
-    std::string ch;
-    appendCodepoint(ch, cp);
-    if (mixedTextWidth(out + ch, latinFontId, cjkFontId) + ellipsisW > maxWidth) break;
-    out += ch;
-  }
-  return out + ellipsis;
-}
-
-void FlashcardsActivity::drawMixedText(const int x, const int y, const std::string& text, const int latinFontId,
-                                       const int cjkFontId, const bool black, const EpdFontFamily::Style style) {
-  int cursorX = x;
-  std::string run;
-  bool runIsCjk = false;
-  const auto flush = [&]() {
-    if (run.empty()) return;
-    const int fontId = runIsCjk ? cjkFontId : latinFontId;
-    renderer.drawText(fontId, cursorX, y, run.c_str(), black, style);
-    cursorX += renderer.getTextWidth(fontId, run.c_str(), style);
-    run.clear();
-  };
-  const unsigned char* p = reinterpret_cast<const unsigned char*>(text.c_str());
-  uint32_t cp = 0;
-  while ((cp = utf8NextCodepoint(&p)) != 0) {
-    const bool cjk = cjkFontId != 0 && isCjkCodepoint(cp);
-    if (!run.empty() && cjk != runIsCjk) flush();
-    runIsCjk = cjk;
-    appendCodepoint(run, cp);
-  }
-  flush();
-}
-
 void FlashcardsActivity::wrapInto(const std::string& text, const int fontId, const int maxWidth,
                                   std::vector<std::string>& lines, const size_t maxLines, const int cjkFontId) {
   lines.clear();
@@ -249,7 +165,7 @@ void FlashcardsActivity::wrapInto(const std::string& text, const int fontId, con
       continue;
     }
     const std::string candidate = cur + ch;
-    const int candidateWidth = cjkFontId != 0 ? mixedTextWidth(candidate, fontId, cjkFontId)
+    const int candidateWidth = cjkFontId != 0 ? mixedtext::textWidth(renderer, candidate, fontId, cjkFontId)
                                               : renderer.getTextWidth(fontId, candidate.c_str());
     if (!cur.empty() && candidateWidth > maxWidth) {
       if (lastSpace != std::string::npos && lastSpace > 0) {
@@ -647,8 +563,9 @@ void FlashcardsActivity::render(RenderLock&&) {
                           badge.y + (badge.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2, badgeBuf, selected,
                           EpdFontFamily::BOLD);
         const std::string name =
-            truncateMixed(deck.name, std::max(1, card.width - badgeD - 28), UI_12_FONT_ID, cardFont);
-        drawMixedText(card.x + 14, card.y + 12, name, UI_12_FONT_ID, cardFont, !selected, EpdFontFamily::BOLD);
+            mixedtext::truncate(renderer, deck.name, std::max(1, card.width - badgeD - 28), UI_12_FONT_ID, cardFont);
+        mixedtext::drawText(renderer, card.x + 14, card.y + 12, name, UI_12_FONT_ID, cardFont, !selected,
+                            EpdFontFamily::BOLD);
         char subtitle[48];
         std::snprintf(subtitle, sizeof(subtitle), tr(STR_FLASHCARD_DECK_DUE_FORMAT),
                       static_cast<unsigned>(deck.dueCount), static_cast<unsigned>(deck.newCount));
@@ -730,13 +647,13 @@ void FlashcardsActivity::render(RenderLock&&) {
       }
       for (const auto& line : backLines) {
         if (cursor + lineH > innerBottom) break;
-        drawMixedText(innerX, cursor, line, UI_12_FONT_ID, cardFont, true, EpdFontFamily::REGULAR);
+        mixedtext::drawText(renderer, innerX, cursor, line, UI_12_FONT_ID, cardFont, true, EpdFontFamily::REGULAR);
         cursor += lineH;
       }
       cursor += metrics.verticalSpacing;
       for (const auto& line : exampleLines) {
         if (cursor + lineH > innerBottom) break;
-        drawMixedText(innerX, cursor, line, UI_12_FONT_ID, cardFont, true, EpdFontFamily::ITALIC);
+        mixedtext::drawText(renderer, innerX, cursor, line, UI_12_FONT_ID, cardFont, true, EpdFontFamily::ITALIC);
         cursor += lineH;
       }
     }

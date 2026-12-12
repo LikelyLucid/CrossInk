@@ -113,6 +113,7 @@ class HomeActivity final : public Activity {
   void onFileTransferOpen();
   void onPluginsOpen();
   void onFlashcardsOpen();
+  void onDictionaryBrowseOpen();
   void onReadingStatsOpen();
   void onSavedItemsOpen();
 

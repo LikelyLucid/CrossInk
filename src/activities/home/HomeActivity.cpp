@@ -26,6 +26,7 @@
 #include "../reader/BookStatsTracking.h"
 #include "../reader/EpubReaderUtils.h"
 #include "BookmarkStore.h"
+#include "util/Dictionary.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
@@ -61,6 +62,7 @@ enum class HomeMenuAction {
   ReadingStats,
   Bookmarks,
   Flashcards,
+  DictionaryBrowse,
   FileTransfer,
   Settings,
 };
@@ -72,7 +74,7 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  static constexpr int kCapacity = 9;
+  static constexpr int kCapacity = 10;
   std::array<HomeMenuEntry, kCapacity> entries{};
   int count = 0;
 
@@ -227,6 +229,15 @@ bool ensureReusableCoverPath(RecentBook& book) {
   return true;
 }
 
+// Dictionary browser entry visibility, refreshed in onEnter (the builders
+// below run per-frame and must not touch SD every call).
+bool& dictionaryConfiguredCache() {
+  static bool value = false;
+  return value;
+}
+void refreshDictionaryConfiguredCache() { dictionaryConfiguredCache() = Dictionary::exists(); }
+bool dictionaryConfigured() { return dictionaryConfiguredCache(); }
+
 const char* savedItemsLabel(bool hasBookmarks, bool hasClippings) {
   if (hasBookmarks && hasClippings) return tr(STR_BOOKMARKS_AND_CLIPPINGS);
   if (hasClippings) return tr(STR_CLIPPINGS);
@@ -251,6 +262,9 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   // Show Flashcards on Home setting is off.
   if (SETTINGS.flashcardsShowOnHome) {
     items.push({tr(STR_FLASHCARDS), Flashcards, HomeMenuAction::Flashcards});
+  }
+  if (dictionaryConfigured()) {
+    items.push({tr(STR_DICTIONARY), Book, HomeMenuAction::DictionaryBrowse});
   }
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
@@ -283,6 +297,9 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   if (SETTINGS.flashcardsShowOnHome) {
     items.push({tr(STR_FLASHCARDS), Flashcards, HomeMenuAction::Flashcards});
   }
+  if (dictionaryConfigured()) {
+    items.push({tr(STR_DICTIONARY), Book, HomeMenuAction::DictionaryBrowse});
+  }
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   return items;
@@ -308,6 +325,8 @@ HomeMenuAction homeActionForInitialMenuItem(HomeMenuItem item) {
       return HomeMenuAction::Plugins;
     case HomeMenuItem::FLASHCARDS:
       return HomeMenuAction::Flashcards;
+    case HomeMenuItem::DICTIONARY_BROWSE:
+      return HomeMenuAction::DictionaryBrowse;
     case HomeMenuItem::FILE_TRANSFER:
       return HomeMenuAction::FileTransfer;
     case HomeMenuItem::SETTINGS_MENU:
@@ -803,6 +822,7 @@ void HomeActivity::onEnter() {
   Activity::onEnter();
 
   hasPlugins = SETTINGS.pluginsEnabled != 0;
+  refreshDictionaryConfiguredCache();
   if (UITheme::hasCoverGridHome()) {
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
     if (!coverGridUi) LOG_ERR("HOME", "Cannot allocate cover grid UI; using standard Home");
@@ -1481,6 +1501,9 @@ void HomeActivity::loop() {
           case HomeMenuAction::Flashcards:
             onFlashcardsOpen();
             break;
+          case HomeMenuAction::DictionaryBrowse:
+            onDictionaryBrowseOpen();
+            break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
@@ -1727,6 +1750,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::Flashcards:
         onFlashcardsOpen();
+        break;
+      case HomeMenuAction::DictionaryBrowse:
+        onDictionaryBrowseOpen();
         break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
@@ -2329,6 +2355,8 @@ void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 void HomeActivity::onPluginsOpen() { activityManager.goToPlugins(); }
 
 void HomeActivity::onFlashcardsOpen() { activityManager.goToFlashcards(); }
+
+void HomeActivity::onDictionaryBrowseOpen() { activityManager.goToDictionaryBrowse(); }
 
 void HomeActivity::onReadingStatsOpen() {
   if (!SETTINGS.shouldTrackReadingStats()) return;

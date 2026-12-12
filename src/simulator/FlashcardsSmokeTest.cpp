@@ -13,6 +13,7 @@
 #include "CrossPointSettings.h"
 #include "Memory.h"
 #include "activities/ActivityManager.h"
+#include "activities/dictionary/DictionaryBrowseActivity.h"
 #include "activities/flashcards/FlashcardsActivity.h"
 #include "activities/reader/DictionaryDefinitionActivity.h"
 #include "util/Dictionary.h"
@@ -310,9 +311,42 @@ struct FlashcardsSmokeTest {
         flashcards.loop();  // relayout for the restored orientation
         render();
         require(flashcards.simulatorScreen() == 1, "study screen lost after rotating back");
+        break;
+      }
+      case 15: {
+        // Dictionary browser: seeded StarDict holds one Latin word.
+        Dictionary::setLookupDictPathOverride("/dictionary-smoke/dict");
+        activityManager.goToDictionaryBrowse();
+        break;
+      }
+      case 16: {
+        render();
+        auto& browse = current<DictionaryBrowseActivity>();
+        require(browse.simulatorScreen() == 0, "dictionary categories did not open");
+        require(browse.simulatorCategoryCount() == 13, "category index incomplete");
+        require(browse.simulatorWordTotal() == 1, "selected category should hold the seeded word");
+        capture("flashcards-13-dict-categories");
+        pressButton(MappedInputManager::Button::Confirm);
+        break;
+      }
+      case 17: {
+        render();
+        auto& browse = current<DictionaryBrowseActivity>();
+        require(browse.simulatorScreen() == 1, "dictionary word list did not open");
+        require(browse.simulatorSelectedWord() == "testword", "seeded word not listed first");
+        capture("flashcards-14-dict-words");
+        pressButton(MappedInputManager::Button::Right);  // save to flashcards
+        break;
+      }
+      case 18: {
+        render();
+        capture("flashcards-15-dict-saved");
+        const std::string mined = readFile(std::filesystem::path("fs_/.crosspoint/flashcards/Reading/mined.tsv"));
+        require(mined.find("testword") != std::string::npos, "browser save missing from mined.tsv");
+        Dictionary::clearLookupDictPathOverride();
         LOG_INF("SMOKE",
                 "Simulator smoke test passed: flashcards deck list, study, grading, persistence, export, "
-                "dictionary save, landscape");
+                "dictionary save, landscape, dictionary browse");
         std::_Exit(0);
       }
     }
